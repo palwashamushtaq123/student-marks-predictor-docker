@@ -1,0 +1,374 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Student Marks Predictor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=10" />
+</head>
+<body>
+    <div class="bg-orb orb-pink"></div>
+    <div class="bg-orb orb-cyan"></div>
+    <div class="bg-orb orb-violet"></div>
+
+    <main class="dashboard">
+        <header class="hero-header">
+            <div>
+                <span class="tag-pill">Linear Regression ML</span>
+                <h1>Student Marks Predictor</h1>
+                <p class="subtitle">Forecast student marks from study hours with live slider &amp; trend projection.</p>
+            </div>
+            <div class="formula-box">
+                <small>Model Formula</small>
+                <code id="eq-display">y = mx + b</code>
+            </div>
+        </header>
+
+        <div class="grid-layout">
+            <div class="stack">
+                <form method="POST" class="panel" id="predictor-form">
+                    <div class="row-top">
+                        <label for="study_hours">Study Hours</label>
+                        <span class="mini-note">0.0 – 24.0 hrs</span>
+                    </div>
+
+                    <div class="input-line">
+                        <div class="input-box">
+                            <input
+                                id="study_hours"
+                                name="study_hours"
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                max="24"
+                                value="{{ hours_input if hours_input is not none and hours_input != '' else '5.0' }}"
+                                required
+                            />
+                            <span class="unit">hrs</span>
+                        </div>
+                        <button type="submit" class="btn-go">Predict Marks</button>
+                    </div>
+
+                    <div class="slider-wrap">
+                        <input
+                            id="hours_slider"
+                            type="range"
+                            min="0"
+                            max="24"
+                            step="0.5"
+                            value="{{ hours_input if hours_input is not none and hours_input != '' else '5.0' }}"
+                        />
+                        <div class="scale-marks">
+                            <span>0h</span>
+                            <span>6h</span>
+                            <span>12h</span>
+                            <span>18h</span>
+                            <span>24h</span>
+                        </div>
+                    </div>
+
+                    <div class="preset-bar">
+                        <span class="preset-title">Presets:</span>
+                        <button type="button" class="preset-chip" data-hours="2">2 hrs</button>
+                        <button type="button" class="preset-chip" data-hours="4">4 hrs</button>
+                        <button type="button" class="preset-chip" data-hours="6">6 hrs</button>
+                        <button type="button" class="preset-chip" data-hours="8">8 hrs</button>
+                        <button type="button" class="preset-chip" data-hours="10">10 hrs</button>
+                    </div>
+                </form>
+
+                {% if error %}
+                <div class="error-box">{{ error }}</div>
+                {% endif %}
+
+                <section class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h2>Linear Trend Projection</h2>
+                            <p>Projected marks across study hours</p>
+                        </div>
+                        <div class="legend-items">
+                            <span><i class="swatch-line"></i> Trend</span>
+                            <span><i class="swatch-dot"></i> Target</span>
+                        </div>
+                    </div>
+
+                    <svg id="trend-chart" viewBox="0 0 420 180" class="chart-svg">
+                        <defs>
+                            <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="0%" stop-color="#22d3ee" />
+                                <stop offset="50%" stop-color="#a855f7" />
+                                <stop offset="100%" stop-color="#f472b6" />
+                            </linearGradient>
+                            <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#a855f7" stop-opacity="0.35" />
+                                <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.02" />
+                            </linearGradient>
+                        </defs>
+                        <g id="chart-grid"></g>
+                        <polygon id="chart-area" fill="url(#areaGrad)" points=""></polygon>
+                        <line id="chart-line" x1="45" y1="150" x2="395" y2="25" stroke="url(#lineGrad)" stroke-width="3.2" stroke-linecap="round"></line>
+                        <circle id="chart-point" cx="120" cy="95" r="7" fill="#34d399" stroke="#090d1a" stroke-width="2.5"></circle>
+                        <text id="chart-label" x="132" y="90" fill="#ffffff" font-size="11.5" font-weight="700"></text>
+                    </svg>
+                </section>
+            </div>
+
+            <div class="stack">
+                {% if result %}
+                <section
+                    class="panel result-panel ready"
+                    id="result-card"
+                    data-hours="{{ result.study_hours }}"
+                    data-marks="{{ result.predicted_marks }}"
+                    data-slope="{{ result.slope }}"
+                    data-intercept="{{ result.intercept }}"
+                >
+                    <div class="result-top">
+                        <span class="status-badge">Prediction Ready</span>
+                        <span class="level-badge" id="level-badge">Forecast</span>
+                    </div>
+
+                    <div class="score-showcase">
+                        <div class="donut-ring" id="donut-ring" style="--pct: 0%;">
+                            <div class="donut-center">
+                                <strong>{{ result.predicted_marks }}</strong>
+                                <small>/ 100</small>
+                            </div>
+                        </div>
+                        <div class="score-copy">
+                            <p class="lead-text">
+                                Estimated marks for <strong>{{ result.study_hours }}</strong> study hours.
+                            </p>
+                            <p class="helper-text" id="boost-note">
+                                +1 study hour adds ~{{ result.slope }} marks.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="stat-grid">
+                        <div class="stat-card">
+                            <span>Gain / hr</span>
+                            <strong class="cyan-txt">+{{ result.slope }}</strong>
+                        </div>
+                        <div class="stat-card">
+                            <span>Intercept</span>
+                            <strong class="pink-txt">{{ result.intercept }}</strong>
+                        </div>
+                        <div class="stat-card">
+                            <span>Hours</span>
+                            <strong class="amber-txt">{{ result.study_hours }} hrs</strong>
+                        </div>
+                    </div>
+                </section>
+                {% else %}
+                <section class="panel result-panel" id="result-card" data-slope="10" data-intercept="10">
+                    <span class="status-badge idle">Awaiting Input</span>
+                    <h2 class="idle-title">Ready to Predict</h2>
+                    <p class="helper-text">
+                        Enter study hours or choose a preset on the left, then click <strong>Predict Marks</strong>.
+                    </p>
+                </section>
+                {% endif %}
+
+                <section class="panel">
+                    <div class="history-head">
+                        <h3>Recent Runs</h3>
+                        <button type="button" id="clear-history" class="clear-btn">Clear</button>
+                    </div>
+                    <ul id="history-list" class="history-list">
+                        <li class="empty-msg">No recent runs yet.</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            const hoursInput = document.getElementById("study_hours");
+            const slider = document.getElementById("hours_slider");
+            const chips = document.querySelectorAll(".preset-chip");
+            const resultCard = document.getElementById("result-card");
+            const eqDisplay = document.getElementById("eq-display");
+            const donut = document.getElementById("donut-ring");
+            const levelBadge = document.getElementById("level-badge");
+            const boostNote = document.getElementById("boost-note");
+            const historyList = document.getElementById("history-list");
+            const clearBtn = document.getElementById("clear-history");
+
+            const gridGroup = document.getElementById("chart-grid");
+            const areaPoly = document.getElementById("chart-area");
+            const trendLine = document.getElementById("chart-line");
+            const targetDot = document.getElementById("chart-point");
+            const targetText = document.getElementById("chart-label");
+
+            const slope = parseFloat(resultCard?.dataset.slope ?? "10") || 10;
+            const intercept = parseFloat(resultCard?.dataset.intercept ?? "10") || 10;
+
+            if (eqDisplay) {
+                const sign = intercept >= 0 ? "+" : "-";
+                eqDisplay.textContent = `y = ${slope}x ${sign} ${Math.abs(intercept)}`;
+            }
+
+            const padLeft = 45;
+            const padRight = 395;
+            const padTop = 22;
+            const padBottom = 152;
+
+            function xPos(h) {
+                const clamped = Math.max(0, Math.min(24, h));
+                return padLeft + (clamped / 24) * (padRight - padLeft);
+            }
+
+            function yPos(marks) {
+                const clamped = Math.max(0, Math.min(100, marks));
+                return padBottom - (clamped / 100) * (padBottom - padTop);
+            }
+
+            if (gridGroup) {
+                [0, 25, 50, 75, 100].forEach((val) => {
+                    const y = yPos(val);
+                    const gLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                    gLine.setAttribute("x1", padLeft);
+                    gLine.setAttribute("x2", padRight);
+                    gLine.setAttribute("y1", y);
+                    gLine.setAttribute("y2", y);
+                    gLine.setAttribute("stroke", "rgba(148, 163, 184, 0.16)");
+                    gLine.setAttribute("stroke-dasharray", "3 4");
+                    gridGroup.appendChild(gLine);
+
+                    const gLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    gLabel.setAttribute("x", padLeft - 8);
+                    gLabel.setAttribute("y", y + 4);
+                    gLabel.setAttribute("text-anchor", "end");
+                    gLabel.setAttribute("fill", "#94a3b8");
+                    gLabel.setAttribute("font-size", "10");
+                    gLabel.textContent = val;
+                    gridGroup.appendChild(gLabel);
+                });
+            }
+
+            function renderGraph(val) {
+                const h = Math.max(0, Math.min(24, parseFloat(val) || 0));
+                const m0 = slope * 0 + intercept;
+                const m24 = slope * 24 + intercept;
+                const mNow = slope * h + intercept;
+
+                const x1 = xPos(0);
+                const y1 = yPos(m0);
+                const x2 = xPos(24);
+                const y2 = yPos(m24);
+
+                const px = xPos(h);
+                const py = yPos(mNow);
+
+                trendLine.setAttribute("x1", x1);
+                trendLine.setAttribute("y1", y1);
+                trendLine.setAttribute("x2", x2);
+                trendLine.setAttribute("y2", y2);
+
+                areaPoly.setAttribute("points", `${x1},${padBottom} ${x1},${y1} ${x2},${y2} ${x2},${padBottom}`);
+                targetDot.setAttribute("cx", px);
+                targetDot.setAttribute("cy", py);
+
+                const shown = Math.max(0, Math.min(100, mNow)).toFixed(1);
+                targetText.setAttribute("x", px > 290 ? px - 95 : px + 11);
+                targetText.setAttribute("y", py < 36 ? py + 16 : py - 8);
+                targetText.textContent = `${h}h → ${shown}`;
+
+                chips.forEach((chip) => {
+                    chip.classList.toggle("active", parseFloat(chip.dataset.hours) === h);
+                });
+            }
+
+            hoursInput.addEventListener("input", () => {
+                const v = parseFloat(hoursInput.value);
+                if (!Number.isNaN(v)) {
+                    slider.value = Math.max(0, Math.min(24, v));
+                    renderGraph(v);
+                }
+            });
+
+            slider.addEventListener("input", () => {
+                hoursInput.value = parseFloat(slider.value).toFixed(1).replace(/\.0$/, "");
+                renderGraph(slider.value);
+            });
+
+            chips.forEach((chip) => {
+                chip.addEventListener("click", () => {
+                    hoursInput.value = chip.dataset.hours;
+                    slider.value = chip.dataset.hours;
+                    renderGraph(chip.dataset.hours);
+                });
+            });
+
+            const storeKey = "student_marks_runs_v1";
+            function loadRuns() {
+                try {
+                    return JSON.parse(localStorage.getItem(storeKey) || "[]");
+                } catch {
+                    return [];
+                }
+            }
+
+            function drawRuns(items) {
+                if (!items.length) {
+                    historyList.innerHTML = '<li class="empty-msg">No recent runs yet.</li>';
+                    return;
+                }
+                historyList.innerHTML = items
+                    .map(
+                        (item) => `
+                        <li class="history-item">
+                            <span>${item.hours} hrs</span>
+                            <strong>${item.marks} / 100</strong>
+                        </li>
+                    `
+                    )
+                    .join("");
+            }
+
+            if (resultCard && resultCard.classList.contains("ready")) {
+                const m = parseFloat(resultCard.dataset.marks) || 0;
+                const h = parseFloat(resultCard.dataset.hours) || 0;
+                const pct = Math.max(0, Math.min(100, m));
+
+                setTimeout(() => {
+                    if (donut) donut.style.setProperty("--pct", `${pct}%`);
+                }, 50);
+
+                if (levelBadge) {
+                    if (m >= 85) levelBadge.textContent = "Distinction";
+                    else if (m >= 70) levelBadge.textContent = "Strong Pace";
+                    else if (m >= 50) levelBadge.textContent = "Passing";
+                    else levelBadge.textContent = "Foundational";
+                }
+
+                if (boostNote) {
+                    const nextScore = Math.min(100, m + slope).toFixed(1);
+                    boostNote.textContent = `+1 hr study shifts projection to ~${nextScore} / 100 (+${slope} pts).`;
+                }
+
+                const existing = loadRuns();
+                if (!existing[0] || existing[0].hours !== h || existing[0].marks !== m) {
+                    const updated = [{ hours: h, marks: m }, ...existing].slice(0, 5);
+                    localStorage.setItem(storeKey, JSON.stringify(updated));
+                    drawRuns(updated);
+                } else {
+                    drawRuns(existing);
+                }
+            } else {
+                drawRuns(loadRuns());
+            }
+
+            clearBtn?.addEventListener("click", () => {
+                localStorage.removeItem(storeKey);
+                drawRuns([]);
+            });
+
+            renderGraph(hoursInput.value);
+        })();
+    </script>
+</body>
+</html>

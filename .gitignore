@@ -1,0 +1,25 @@
+# Virtual environments
+venv/
+env/
+.venv/
+ENV/
+
+# Python cache & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Environment & secrets
+.env
+.env.*
+
+# IDE / Editor folders
+.vscode/
+.idea/
+
+# OS temp files
+Thumbs.db
+.DS_Store
